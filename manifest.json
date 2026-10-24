@@ -1,0 +1,11 @@
+{
+  "name": "Camera",
+  "version": "1.0.0",
+  "identifier": "com.freebsdx.camera",
+  "executable": "bin/camera",
+  "icon": "Resources/icon.svg",
+  "permissions": [
+    "com.freebsdx.permission.UI"
+  ],
+  "mime_types": []
+}
