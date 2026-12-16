@@ -235,6 +235,10 @@ int main() {
         std::make_shared<Spacer>(8, 1),
         next_dev_btn,
     });
+    device_row->setCrossAxisAlignment(CrossAxisAlignment::Center);
+    device_label->setFlexGrow(1.0f);       // "<" and ">" at the two ends
+    capture_btn->setFixedSize(0, 40);
+    record_btn->setFixedSize(0, 40);
 
     auto controls = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         device_row,
@@ -256,7 +260,8 @@ int main() {
         gallery_row,
     });
     controls->setPadding(18);
-    controls->setFixedSize(220, kPrevH);
+    controls->setFixedSize(260, 0);
+    controls->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     controls->setBackgroundColor(Color{0.1f, 0.11f, 0.16f, 1.0f});
 
     auto preview_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
@@ -264,19 +269,24 @@ int main() {
         std::make_shared<Spacer>(1, 6),
         preview_status,
     });
-    preview_col->setAlignment(Alignment::Center);
+    preview_col->setMainAxisAlignment(MainAxisAlignment::Center);
+    preview_col->setCrossAxisAlignment(CrossAxisAlignment::Center);
+    preview_col->setFlexGrow(1.0f);
 
     auto main_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         preview_col,
-        std::make_shared<Spacer>(1, 1),
+        std::make_shared<Spacer>(20, 1),
         controls,
     });
+    main_row->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+    main_row->setFlexGrow(1.0f);
 
     auto root = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<TextWidget>("Camera", 20.0f),
         std::make_shared<Spacer>(1, 12),
         main_row,
     });
+    root->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     root->setBackgroundColor(Color{0.07f, 0.07f, 0.1f, 1.0f});
     root->setPadding(20);
 
