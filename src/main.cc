@@ -1,16 +1,18 @@
 // Camera.xapp — Webcam capture app for FreeBSD-X
 //
 // Features:
-//   • Live preview via XVideoSurface opening /dev/video0 (FFmpeg V4L2 input)
+//   • Live preview: the camera service reads the camera and sends the pictures through a
+//     pipe, also while recording (a sandboxed app opens no device itself)
 //   • Device selector (paged CameraOpcode::ListDevices)
 //   • Still capture → CameraOpcode::CaptureStill → ~/Pictures/camera_TIMESTAMP.jpg
 //   • Video recording → StartRecording / StopRecording → ~/Videos/camera_TIMESTAMP.mp4
-//   • Recent captures gallery (last 5 stills shown as thumbnails)
+//   • Recent captures gallery (the last photos, small)
 //   • MIME handler registration for image/x-webcam
 
 #include "xkit/widget.h"
 #include "xkit/application.h"
 #include "xkit/video_surface.h"
+#include "xkit/media_file.h"
 #include "xkit/xbus_client.h"
 #include "shared/protocol.h"
 #include <memory>
@@ -26,6 +28,7 @@ using namespace fbx::shared;
 
 static XBusClient* g_xbus = nullptr;
 static bool g_recording = false;
+static bool g_busy = false;       // the camera service is taking a photo, starting or stopping
 
 int main() {
     constexpr uint32_t kPrevW = 640, kPrevH = 480;
@@ -53,26 +56,47 @@ int main() {
     auto record_label = std::make_shared<TextWidget>("", 11.0f);
     record_label->setColor(Color{0.9f, 0.4f, 0.4f, 1.0f});
 
-    // ── Recent captures gallery (last 5 thumbnails) ──────────────────────────
-    constexpr int kMaxGallery = 5;
-    auto gallery_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
-    auto gallery_paths = std::make_shared<std::vector<std::string>>();
-
-    auto add_to_gallery = [gallery_row, gallery_paths](const std::string& path) {
-        gallery_paths->push_back(path);
-        if (static_cast<int>(gallery_paths->size()) > kMaxGallery)
-            gallery_paths->erase(gallery_paths->begin());
+    // ── Recent captures gallery (the last photos) ──────────────────────────
+    constexpr size_t kMaxGallery = 2;
+    auto gallery_row = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
+    // `photo` is the file just saved, open: the sandbox can't open it by its path.
+    auto add_to_gallery = [gallery_row](const fbx::xserver::UniqueFd& photo, const std::string& path) {
+        static std::vector<std::shared_ptr<Widget>> cards;
+        std::vector<uint8_t> rgba;
+        uint32_t w = 0, h = 0;
+        std::string error;
+        if (!photo || !decodeImageFd(photo.get(), path, rgba, w, h, error, 192)) return;
+        auto thumb = std::make_shared<ImageWidget>(std::move(rgba), w, h);
+        thumb->setFitMode(ImageFitMode::Contain);
+        thumb->setFixedSize(96, 72);
+        auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{thumb});
+        card->setBackgroundColor(Color{0.15f, 0.15f, 0.2f, 1.0f});
+        card->setPadding(3);
+        cards.insert(cards.begin(), card);                       // the newest first
+        if (cards.size() > kMaxGallery) cards.pop_back();
         gallery_row->clearChildren();
-        for (const auto& p : *gallery_paths) {
-            auto thumb = std::make_shared<ImageWidget>(p);
-            thumb->setFixedSize(96, 72);
-            auto card = std::make_shared<FlexColumn>(
-                std::vector<std::shared_ptr<Widget>>{thumb});
-            card->setBackgroundColor(Color{0.15f, 0.15f, 0.2f, 1.0f});
-            card->setPadding(3);
-            gallery_row->addChild(card);
-            gallery_row->addChild(std::make_shared<Spacer>(6, 1));
+        for (const auto& c : cards) {
+            gallery_row->addChild(c);
+            gallery_row->addChild(std::make_shared<Spacer>(1, 6));
         }
+    };
+
+    // ── Live pictures ────────────────────────────────────────────────────────
+    auto show_pictures = [preview, preview_status](fbx::xserver::UniqueFd pipe) {
+        if (!pipe) {
+            preview_status->setText("No picture: the camera is in use, or switched off in Privacy");
+            return;
+        }
+        preview_status->setText("");
+        (void)preview->openFrames(std::move(pipe), kCameraPreviewWidth, kCameraPreviewHeight,
+            [preview_status]() {
+                XApplication::post([preview_status]() { preview_status->setText("The camera stopped"); });
+            });
+    };
+    auto ask_preview = [show_pictures]() {
+        if (!g_xbus) return;
+        g_xbus->Call("com.freebsdx.Camera", static_cast<uint32_t>(CameraOpcode::Preview), {},
+            [show_pictures](const XBusMessage&) { show_pictures(g_xbus->takeIncomingFd()); });
     };
 
     // ── Device state (shared by device navigation and open_device) ───────────
@@ -87,20 +111,27 @@ int main() {
     auto capture_btn_label = std::make_shared<TextWidget>("Capture", 14.0f);
     auto capture_btn = std::make_shared<ButtonWidget>(
         capture_btn_label,
-        [capture_path, add_to_gallery]() {
-            if (!g_xbus) return;
+        [capture_path, add_to_gallery, ask_preview, preview]() {
+            if (!g_xbus || g_busy) return;
+            if (g_recording) { capture_path->setText("Stop recording first"); return; }
+            g_busy = true;
+            capture_path->setText("Taking the photo…");
+            preview->close();               // the camera does one thing at a time
             CameraStillRequest req{};
             g_xbus->Call("com.freebsdx.Camera",
                 static_cast<uint32_t>(CameraOpcode::CaptureStill),
                 {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                [capture_path, add_to_gallery](const XBusMessage& resp) {
+                [capture_path, add_to_gallery, ask_preview](const XBusMessage& resp) {
+                    g_busy = false;
+                    ask_preview();
+                    const auto photo = g_xbus->takeIncomingFd();
                     CameraStillResult res{};
                     std::memcpy(&res, resp.payload_, sizeof(res));
                     if (res.success_) {
                         capture_path->setText(std::string(res.path_));
-                        add_to_gallery(std::string(res.path_));
+                        add_to_gallery(photo, std::string(res.path_));
                     } else {
-                        capture_path->setText("Capture failed");
+                        capture_path->setText("The photo couldn't be taken");
                     }
                 });
         });
@@ -109,21 +140,27 @@ int main() {
     auto record_btn_label = std::make_shared<TextWidget>("Record", 14.0f);
     auto record_btn = std::make_shared<ButtonWidget>(
         record_btn_label,
-        [record_btn_label, record_label]() {
-            if (!g_xbus) return;
+        [record_btn_label, record_label, show_pictures, ask_preview, preview]() {
+            if (!g_xbus || g_busy) return;
+            g_busy = true;
             if (!g_recording) {
+                preview->close();
                 CameraRecordRequest req{};
                 g_xbus->Call("com.freebsdx.Camera",
                     static_cast<uint32_t>(CameraOpcode::StartRecording),
                     {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                    [record_btn_label, record_label](const XBusMessage& resp) {
+                    [record_btn_label, record_label, show_pictures, ask_preview](const XBusMessage& resp) {
+                        g_busy = false;
+                        auto pictures = g_xbus->takeIncomingFd();
                         CameraState st{};
                         std::memcpy(&st, resp.payload_, sizeof(st));
                         if (st.recording_) {
                             g_recording = true;
                             record_btn_label->setText("Stop");
-                            record_label->setText("Recording...");
+                            record_label->setText("Recording…");
+                            show_pictures(std::move(pictures));
                         } else {
+                            ask_preview();
                             record_label->setText("Couldn't start recording");
                         }
                     });
@@ -131,7 +168,9 @@ int main() {
                 g_xbus->Call("com.freebsdx.Camera",
                     static_cast<uint32_t>(CameraOpcode::StopRecording),
                     {},
-                    [record_btn_label, record_label](const XBusMessage& resp) {
+                    [record_btn_label, record_label, ask_preview](const XBusMessage& resp) {
+                        g_busy = false;
+                        ask_preview();
                         CameraRecordResult res{};
                         std::memcpy(&res, resp.payload_, sizeof(res));
                         g_recording = false;
@@ -161,9 +200,9 @@ int main() {
         });
 
     // ── open_device implementation ────────────────────────────────────────────
-    *open_device_fn = [preview, preview_status, device_label, res_label,
-                       devices, device_idx]() {
-        if (devices->empty()) return;
+    *open_device_fn = [device_label, res_label,
+                       devices, device_idx, ask_preview]() {
+        if (devices->empty() || g_busy || g_recording) return;
         int i = *device_idx;
         const auto& dev = (*devices)[static_cast<size_t>(i)];
         std::string path = dev.path_;
@@ -185,13 +224,7 @@ int main() {
                 nullptr);
         }
 
-        // Open for live preview via FFmpeg/V4L2
-        if (preview->open(path)) {
-            preview->play();
-            preview_status->setText("");
-        } else {
-            preview_status->setText("Preview unavailable — capture still works");
-        }
+        ask_preview();
     };
 
     // ── Layout ───────────────────────────────────────────────────────────────
