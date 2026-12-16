@@ -123,6 +123,8 @@ int main() {
                             g_recording = true;
                             record_btn_label->setText("Stop");
                             record_label->setText("Recording...");
+                        } else {
+                            record_label->setText("Couldn't start recording");
                         }
                     });
             } else {
@@ -135,7 +137,7 @@ int main() {
                         g_recording = false;
                         record_btn_label->setText("Record");
                         record_label->setText(
-                            res.success_ ? std::string(res.path_) : "");
+                            res.success_ ? std::string(res.path_) : "The recording wasn't saved");
                     });
             }
         });
@@ -263,25 +265,25 @@ int main() {
 
         XApplication::setTitle("Camera");
 
-        // Enumerate devices — request page 0
-        uint32_t page0 = 0;
-        xbus.Call("com.freebsdx.Camera",
-            static_cast<uint32_t>(CameraOpcode::ListDevices),
-            {reinterpret_cast<const uint8_t*>(&page0), sizeof(page0)},
-            [devices, device_idx, open_device_fn, preview_status](
-                const XBusMessage& resp)
-            {
-                CameraDevicePage pg{};
-                std::memcpy(&pg, resp.payload_, sizeof(pg));
-                if (pg.valid_) {
-                    devices->push_back(pg);
-                    if (devices->size() == 1) {
-                        // Auto-open first device
-                        if (*open_device_fn) (*open_device_fn)();
+        // Every camera, one a page; the first one opens at once.
+        static std::function<void(uint32_t)> list_page;
+        list_page = [devices, open_device_fn, preview_status](uint32_t page) {
+            g_xbus->Call("com.freebsdx.Camera",
+                static_cast<uint32_t>(CameraOpcode::ListDevices),
+                {reinterpret_cast<const uint8_t*>(&page), sizeof(page)},
+                [devices, open_device_fn, preview_status, page](const XBusMessage& resp) {
+                    CameraDevicePage pg{};
+                    std::memcpy(&pg, resp.payload_, sizeof(pg));
+                    pg.path_[sizeof(pg.path_) - 1] = pg.name_[sizeof(pg.name_) - 1] = '\0';
+                    if (!pg.valid_) {
+                        if (page == 0) preview_status->setText("No camera detected");
+                        return;
                     }
-                } else {
-                    preview_status->setText("No camera detected");
-                }
-            });
+                    devices->push_back(pg);
+                    if (page == 0 && *open_device_fn) (*open_device_fn)();
+                    if (pg.has_more_ && page < 31) list_page(page + 1);
+                });
+        };
+        list_page(0);
     });
 }
