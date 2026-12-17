@@ -297,15 +297,6 @@ int main() {
     {
         g_xbus = &xbus;
 
-        // Register MIME handler for image/x-webcam
-        MimeSetDefaultRequest mreg{};
-        std::strncpy(mreg.mime_type_, "image/x-webcam", sizeof(mreg.mime_type_) - 1);
-        std::strncpy(mreg.app_id_,    "com.freebsdx.camera", sizeof(mreg.app_id_) - 1);
-        xbus.Call("com.freebsdx.MIME",
-            static_cast<uint32_t>(MimeOpcode::SetDefaultHandler),
-            {reinterpret_cast<const uint8_t*>(&mreg), sizeof(mreg)},
-            nullptr);
-
         XApplication::setTitle("Camera");
 
         // Every camera, one a page; the first one opens at once.
