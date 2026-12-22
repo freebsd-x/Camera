@@ -10,6 +10,7 @@
 //   • MIME handler registration for image/x-webcam
 
 #include "xkit/widget.h"
+#include "xkit/translator.h"
 #include "xkit/application.h"
 #include "xkit/video_surface.h"
 #include "xkit/media_file.h"
@@ -37,11 +38,11 @@ int main() {
     auto preview = std::make_shared<XVideoSurface>(kPrevW, kPrevH);
     preview->setFixedSize(kPrevW, kPrevH);
 
-    auto preview_status = std::make_shared<TextWidget>("No camera connected", 13.0f);
+    auto preview_status = std::make_shared<TextWidget>(fbx::xkit::tr("No camera connected"), 13.0f);
     preview_status->setColor(Color{0.55f, 0.55f, 0.55f, 1.0f});
 
     // ── Device selector ──────────────────────────────────────────────────────
-    auto device_label = std::make_shared<TextWidget>("Device: —", 12.0f);
+    auto device_label = std::make_shared<TextWidget>(fbx::xkit::tr("Device: —"), 12.0f);
     device_label->setColor(Color{0.75f, 0.75f, 0.75f, 1.0f});
 
     // ── Resolution display ───────────────────────────────────────────────────
@@ -84,13 +85,13 @@ int main() {
     // ── Live pictures ────────────────────────────────────────────────────────
     auto show_pictures = [preview, preview_status](fbx::xserver::UniqueFd pipe) {
         if (!pipe) {
-            preview_status->setText("No picture: the camera is in use, or switched off in Privacy");
+            preview_status->setText(fbx::xkit::tr("No picture: the camera is in use, or switched off in Privacy"));
             return;
         }
         preview_status->setText("");
         (void)preview->openFrames(std::move(pipe), kCameraPreviewWidth, kCameraPreviewHeight,
             [preview_status]() {
-                XApplication::post([preview_status]() { preview_status->setText("The camera stopped"); });
+                XApplication::post([preview_status]() { preview_status->setText(fbx::xkit::tr("The camera stopped")); });
             });
     };
     auto ask_preview = [show_pictures]() {
@@ -108,14 +109,14 @@ int main() {
     auto open_device_fn = std::make_shared<std::function<void()>>();
 
     // ── Capture button ────────────────────────────────────────────────────────
-    auto capture_btn_label = std::make_shared<TextWidget>("Capture", 14.0f);
+    auto capture_btn_label = std::make_shared<TextWidget>(fbx::xkit::tr("Capture"), 14.0f);
     auto capture_btn = std::make_shared<ButtonWidget>(
         capture_btn_label,
         [capture_path, add_to_gallery, ask_preview, preview]() {
             if (!g_xbus || g_busy) return;
-            if (g_recording) { capture_path->setText("Stop recording first"); return; }
+            if (g_recording) { capture_path->setText(fbx::xkit::tr("Stop recording first")); return; }
             g_busy = true;
-            capture_path->setText("Taking the photo…");
+            capture_path->setText(fbx::xkit::tr("Taking the photo…"));
             preview->close();               // the camera does one thing at a time
             CameraStillRequest req{};
             g_xbus->Call("com.freebsdx.Camera",
@@ -131,13 +132,13 @@ int main() {
                         capture_path->setText(std::string(res.path_));
                         add_to_gallery(photo, std::string(res.path_));
                     } else {
-                        capture_path->setText("The photo couldn't be taken");
+                        capture_path->setText(fbx::xkit::tr("The photo couldn't be taken"));
                     }
                 });
         });
 
     // ── Record button ─────────────────────────────────────────────────────────
-    auto record_btn_label = std::make_shared<TextWidget>("Record", 14.0f);
+    auto record_btn_label = std::make_shared<TextWidget>(fbx::xkit::tr("Record"), 14.0f);
     auto record_btn = std::make_shared<ButtonWidget>(
         record_btn_label,
         [record_btn_label, record_label, show_pictures, ask_preview, preview]() {
@@ -156,12 +157,12 @@ int main() {
                         std::memcpy(&st, resp.payload_, sizeof(st));
                         if (st.recording_) {
                             g_recording = true;
-                            record_btn_label->setText("Stop");
-                            record_label->setText("Recording…");
+                            record_btn_label->setText(fbx::xkit::tr("Stop"));
+                            record_label->setText(fbx::xkit::tr("Recording…"));
                             show_pictures(std::move(pictures));
                         } else {
                             ask_preview();
-                            record_label->setText("Couldn't start recording");
+                            record_label->setText(fbx::xkit::tr("Couldn't start recording"));
                         }
                     });
             } else {
@@ -174,7 +175,7 @@ int main() {
                         CameraRecordResult res{};
                         std::memcpy(&res, resp.payload_, sizeof(res));
                         g_recording = false;
-                        record_btn_label->setText("Record");
+                        record_btn_label->setText(fbx::xkit::tr("Record"));
                         record_label->setText(
                             res.success_ ? std::string(res.path_) : "The recording wasn't saved");
                     });
@@ -206,8 +207,8 @@ int main() {
         int i = *device_idx;
         const auto& dev = (*devices)[static_cast<size_t>(i)];
         std::string path = dev.path_;
-        device_label->setText("Device: " +
-            std::string(dev.name_[0] ? dev.name_ : path.c_str()));
+        device_label->setText(fbx::xkit::trf("Device: {0}",
+            {std::string(dev.name_[0] ? dev.name_ : path.c_str())}));
         res_label->setText(std::format("{}x{}",
             dev.width_  ? dev.width_  : 640u,
             dev.height_ ? dev.height_ : 480u));
@@ -255,7 +256,7 @@ int main() {
         std::make_shared<Spacer>(1, 20),
         std::make_shared<DividerWidget>(0.5f),
         std::make_shared<Spacer>(1, 12),
-        std::make_shared<TextWidget>("Recent", 12.0f),
+        std::make_shared<TextWidget>(fbx::xkit::tr("Recent"), 12.0f),
         std::make_shared<Spacer>(1, 8),
         gallery_row,
     });
@@ -282,7 +283,7 @@ int main() {
     main_row->setFlexGrow(1.0f);
 
     auto root = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("Camera", 20.0f),
+        std::make_shared<TextWidget>(fbx::xkit::tr("Camera"), 20.0f),
         std::make_shared<Spacer>(1, 12),
         main_row,
     });
@@ -297,7 +298,7 @@ int main() {
     {
         g_xbus = &xbus;
 
-        XApplication::setTitle("Camera");
+        XApplication::setTitle(fbx::xkit::tr("Camera"));
 
         // Every camera, one a page; the first one opens at once.
         static std::function<void(uint32_t)> list_page;
@@ -310,7 +311,7 @@ int main() {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     pg.path_[sizeof(pg.path_) - 1] = pg.name_[sizeof(pg.name_) - 1] = '\0';
                     if (!pg.valid_) {
-                        if (page == 0) preview_status->setText("No camera detected");
+                        if (page == 0) preview_status->setText(fbx::xkit::tr("No camera detected"));
                         return;
                     }
                     devices->push_back(pg);
