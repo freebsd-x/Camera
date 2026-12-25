@@ -38,24 +38,24 @@ int main() {
     auto preview = std::make_shared<XVideoSurface>(kPrevW, kPrevH);
     preview->setFixedSize(kPrevW, kPrevH);
 
-    auto preview_status = std::make_shared<TextWidget>(fbx::xkit::tr("No camera connected"), 13.0f);
-    preview_status->setColor(Color{0.55f, 0.55f, 0.55f, 1.0f});
+    auto preview_status = std::make_shared<TextWidget>(fbx::xkit::tr("No camera connected"), textSize(TextRole::Body));
+    preview_status->setColor(ThemeRole::TextSecondary);
 
     // ── Device selector ──────────────────────────────────────────────────────
-    auto device_label = std::make_shared<TextWidget>(fbx::xkit::tr("Device: —"), 12.0f);
-    device_label->setColor(Color{0.75f, 0.75f, 0.75f, 1.0f});
+    auto device_label = std::make_shared<TextWidget>(fbx::xkit::tr("Device: —"), textSize(TextRole::Body));
+    device_label->setColor(ThemeRole::Text);
 
     // ── Resolution display ───────────────────────────────────────────────────
-    auto res_label = std::make_shared<TextWidget>("640×480", 11.0f);
-    res_label->setColor(Color{0.5f, 0.5f, 0.5f, 1.0f});
+    auto res_label = std::make_shared<TextWidget>("640×480", textSize(TextRole::Caption));
+    res_label->setColor(ThemeRole::TextSecondary);
 
     // ── Still capture path label ─────────────────────────────────────────────
-    auto capture_path = std::make_shared<TextWidget>("", 11.0f);
-    capture_path->setColor(Color{0.6f, 0.85f, 0.6f, 1.0f});
+    auto capture_path = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
+    capture_path->setColor(ThemeRole::Success);
 
     // ── Recording label ──────────────────────────────────────────────────────
-    auto record_label = std::make_shared<TextWidget>("", 11.0f);
-    record_label->setColor(Color{0.9f, 0.4f, 0.4f, 1.0f});
+    auto record_label = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
+    record_label->setColor(ThemeRole::Danger);
 
     // ── Recent captures gallery (the last photos) ──────────────────────────
     constexpr size_t kMaxGallery = 2;
@@ -71,8 +71,9 @@ int main() {
         thumb->setFitMode(ImageFitMode::Contain);
         thumb->setFixedSize(96, 72);
         auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{thumb});
-        card->setBackgroundColor(Color{0.15f, 0.15f, 0.2f, 1.0f});
+        card->setBackgroundColor(ThemeRole::SurfaceRaised);
         card->setPadding(3);
+        card->setBorderRadius(radius::control);
         cards.insert(cards.begin(), card);                       // the newest first
         if (cards.size() > kMaxGallery) cards.pop_back();
         gallery_row->clearChildren();
@@ -109,7 +110,7 @@ int main() {
     auto open_device_fn = std::make_shared<std::function<void()>>();
 
     // ── Capture button ────────────────────────────────────────────────────────
-    auto capture_btn_label = std::make_shared<TextWidget>(fbx::xkit::tr("Capture"), 14.0f);
+    auto capture_btn_label = std::make_shared<TextWidget>(fbx::xkit::tr("Capture"), textSize(TextRole::Body));
     auto capture_btn = std::make_shared<ButtonWidget>(
         capture_btn_label,
         [capture_path, add_to_gallery, ask_preview, preview]() {
@@ -138,7 +139,7 @@ int main() {
         });
 
     // ── Record button ─────────────────────────────────────────────────────────
-    auto record_btn_label = std::make_shared<TextWidget>(fbx::xkit::tr("Record"), 14.0f);
+    auto record_btn_label = std::make_shared<TextWidget>(fbx::xkit::tr("Record"), textSize(TextRole::Body));
     auto record_btn = std::make_shared<ButtonWidget>(
         record_btn_label,
         [record_btn_label, record_label, show_pictures, ask_preview, preview]() {
@@ -184,7 +185,7 @@ int main() {
 
     // ── Prev / next device buttons ────────────────────────────────────────────
     auto prev_dev_btn = std::make_shared<ButtonWidget>(
-        std::make_shared<TextWidget>("<", 12.0f),
+        std::make_shared<TextWidget>("<", textSize(TextRole::Body)),
         [devices, device_idx, open_device_fn]() {
             if (devices->empty()) return;
             *device_idx = (*device_idx + static_cast<int>(devices->size()) - 1)
@@ -193,7 +194,7 @@ int main() {
         });
 
     auto next_dev_btn = std::make_shared<ButtonWidget>(
-        std::make_shared<TextWidget>(">", 12.0f),
+        std::make_shared<TextWidget>(">", textSize(TextRole::Body)),
         [devices, device_idx, open_device_fn]() {
             if (devices->empty()) return;
             *device_idx = (*device_idx + 1) % static_cast<int>(devices->size());
@@ -256,14 +257,15 @@ int main() {
         std::make_shared<Spacer>(1, 20),
         std::make_shared<DividerWidget>(0.5f),
         std::make_shared<Spacer>(1, 12),
-        std::make_shared<TextWidget>(fbx::xkit::tr("Recent"), 12.0f),
+        std::make_shared<TextWidget>(fbx::xkit::tr("Recent"), textSize(TextRole::Body)),
         std::make_shared<Spacer>(1, 8),
         gallery_row,
     });
     controls->setPadding(18);
     controls->setFixedSize(260, 0);
     controls->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
-    controls->setBackgroundColor(Color{0.1f, 0.11f, 0.16f, 1.0f});
+    controls->setBackgroundColor(ThemeRole::Surface);
+    controls->setBorderRadius(radius::card);
 
     auto preview_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         preview,
@@ -283,12 +285,12 @@ int main() {
     main_row->setFlexGrow(1.0f);
 
     auto root = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(fbx::xkit::tr("Camera"), 20.0f),
+        std::make_shared<TextWidget>(fbx::xkit::tr("Camera"), textSize(TextRole::Title)),
         std::make_shared<Spacer>(1, 12),
         main_row,
     });
     root->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
-    root->setBackgroundColor(Color{0.07f, 0.07f, 0.1f, 1.0f});
+    root->setBackgroundColor(ThemeRole::Background);
     root->setPadding(20);
 
     return XApplication::Run(root, "/tmp/freebsdx.sock", /*sandboxed=*/false,
