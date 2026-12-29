@@ -1,10 +1,16 @@
 <svg width="128" height="128" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#444444;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#000000;stop-opacity:0.45" />
+    <linearGradient id="g" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#9fadc2"/>
+      <stop offset="100%" stop-color="#4f5b70"/>
     </linearGradient>
   </defs>
-  <rect width="100" height="100" rx="22" fill="url(#g)" />
-  <path d="M30 40 H42 L46 34 H54 L58 40 H70 V68 H30 Z M50 46 A10 10 0 1 1 50 66 A10 10 0 1 1 50 46 Z" fill="white" fill-opacity="0.92" />
+  <rect width="100" height="100" rx="22" fill="url(#g)"/>
+  <path d="M36 30 L41 21 H59 L64 30 Z" fill="#ffffff"/>
+  <rect x="15" y="29" width="70" height="47" rx="9" fill="#ffffff"/>
+  <circle cx="50" cy="52" r="19" fill="#2a3342"/>
+  <circle cx="50" cy="52" r="13" fill="#3f8cff"/>
+  <circle cx="50" cy="52" r="7" fill="#173a86"/>
+  <circle cx="45" cy="47" r="3.4" fill="#ffffff"/>
+  <circle cx="76" cy="38" r="3.6" fill="#ff5252"/>
 </svg>
