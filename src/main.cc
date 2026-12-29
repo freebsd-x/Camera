@@ -117,6 +117,7 @@ int main() {
             if (!g_xbus || g_busy) return;
             if (g_recording) { capture_path->setText(fbx::xkit::tr("Stop recording first")); return; }
             g_busy = true;
+            capture_path->setColor(ThemeRole::TextSecondary);
             capture_path->setText(fbx::xkit::tr("Taking the photo…"));
             preview->close();               // the camera does one thing at a time
             CameraStillRequest req{};
@@ -129,6 +130,7 @@ int main() {
                     const auto photo = g_xbus->takeIncomingFd();
                     CameraStillResult res{};
                     std::memcpy(&res, resp.payload_, sizeof(res));
+                    capture_path->setColor(res.success_ ? ThemeRole::Success : ThemeRole::Danger);
                     if (res.success_) {
                         capture_path->setText(std::string(res.path_));
                         add_to_gallery(photo, std::string(res.path_));
@@ -145,6 +147,7 @@ int main() {
         [record_btn_label, record_label, show_pictures, ask_preview, preview]() {
             if (!g_xbus || g_busy) return;
             g_busy = true;
+            record_label->setColor(ThemeRole::Danger);
             if (!g_recording) {
                 preview->close();
                 CameraRecordRequest req{};
@@ -177,8 +180,9 @@ int main() {
                         std::memcpy(&res, resp.payload_, sizeof(res));
                         g_recording = false;
                         record_btn_label->setText(fbx::xkit::tr("Record"));
+                        record_label->setColor(res.success_ ? ThemeRole::Success : ThemeRole::Danger);
                         record_label->setText(
-                            res.success_ ? std::string(res.path_) : "The recording wasn't saved");
+                            res.success_ ? std::string(res.path_) : fbx::xkit::tr("The recording wasn't saved"));
                     });
             }
         });
@@ -187,7 +191,7 @@ int main() {
     auto prev_dev_btn = std::make_shared<ButtonWidget>(
         std::make_shared<TextWidget>("<", textSize(TextRole::Body)),
         [devices, device_idx, open_device_fn]() {
-            if (devices->empty()) return;
+            if (devices->empty() || g_busy || g_recording) return;   // (the name and the camera stay one)
             *device_idx = (*device_idx + static_cast<int>(devices->size()) - 1)
                           % static_cast<int>(devices->size());
             if (*open_device_fn) (*open_device_fn)();
@@ -196,7 +200,7 @@ int main() {
     auto next_dev_btn = std::make_shared<ButtonWidget>(
         std::make_shared<TextWidget>(">", textSize(TextRole::Body)),
         [devices, device_idx, open_device_fn]() {
-            if (devices->empty()) return;
+            if (devices->empty() || g_busy || g_recording) return;   // (the name and the camera stay one)
             *device_idx = (*device_idx + 1) % static_cast<int>(devices->size());
             if (*open_device_fn) (*open_device_fn)();
         });
@@ -322,5 +326,13 @@ int main() {
                 });
         };
         list_page(0);
+        // None yet: one that's plugged in now is seen.
+        XApplication::setOnFrame([devices, last = std::chrono::steady_clock::now()]() mutable {
+            if (!devices->empty()) return;
+            constexpr auto kEvery = std::chrono::seconds(3);
+            const auto now = std::chrono::steady_clock::now();
+            if (now - last >= kEvery) { last = now; list_page(0); }
+            XApplication::wakeIn(std::chrono::duration<double, std::milli>(kEvery - (now - last)).count() + 1);
+        });
     });
 }
