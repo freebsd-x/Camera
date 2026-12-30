@@ -23,12 +23,14 @@
 #include <format>
 #include <chrono>
 #include <thread>
+#include <utility>
 
 using namespace fbx::xkit;
 using namespace fbx::shared;
 
 static XBusClient* g_xbus = nullptr;
 static bool g_recording = false;
+static bool g_gone = false;       // its pictures ended while recording: unplugged, say
 static bool g_busy = false;       // the camera service is taking a photo, starting or stopping
 
 int main() {
@@ -84,15 +86,27 @@ int main() {
     };
 
     // ── Live pictures ────────────────────────────────────────────────────────
-    auto show_pictures = [preview, preview_status](fbx::xserver::UniqueFd pipe) {
+    // The cameras there are, and which is shown; none listed: looked for every few seconds.
+    auto devices    = std::make_shared<std::vector<CameraDevicePage>>();
+    auto device_idx = std::make_shared<int>(0);
+    auto look_again = [devices, device_idx]() {
+        devices->clear();
+        *device_idx = 0;
+        XApplication::requestFrame();
+    };
+    auto show_pictures = [preview, preview_status, look_again](fbx::xserver::UniqueFd pipe) {
         if (!pipe) {
             preview_status->setText(fbx::xkit::tr("No picture: the camera is in use, or switched off in Privacy"));
             return;
         }
         preview_status->setText("");
         (void)preview->openFrames(std::move(pipe), kCameraPreviewWidth, kCameraPreviewHeight,
-            [preview_status]() {
-                XApplication::post([preview_status]() { preview_status->setText(fbx::xkit::tr("The camera stopped")); });
+            [preview_status, look_again]() {
+                // (Not when this app closed it: unplugged, say. Plugged in again, it's shown again.)
+                XApplication::post([preview_status, look_again]() {
+                    preview_status->setText(fbx::xkit::tr("The camera stopped"));
+                    if (g_recording || g_busy) g_gone = true; else look_again();
+                });
             });
     };
     auto ask_preview = [show_pictures]() {
@@ -100,10 +114,6 @@ int main() {
         g_xbus->Call("com.freebsdx.Camera", static_cast<uint32_t>(CameraOpcode::Preview), {},
             [show_pictures](const XBusMessage&) { show_pictures(g_xbus->takeIncomingFd()); });
     };
-
-    // ── Device state (shared by device navigation and open_device) ───────────
-    auto devices    = std::make_shared<std::vector<CameraDevicePage>>();
-    auto device_idx = std::make_shared<int>(0);
 
     // open_device: defined as a shared_ptr<function> so button callbacks
     // can capture it before it is fully constructed.
@@ -144,11 +154,12 @@ int main() {
     auto record_btn_label = std::make_shared<TextWidget>(fbx::xkit::tr("Record"), textSize(TextRole::Body));
     auto record_btn = std::make_shared<ButtonWidget>(
         record_btn_label,
-        [record_btn_label, record_label, show_pictures, ask_preview, preview]() {
+        [record_btn_label, record_label, show_pictures, ask_preview, look_again, preview]() {
             if (!g_xbus || g_busy) return;
             g_busy = true;
             record_label->setColor(ThemeRole::Danger);
             if (!g_recording) {
+                g_gone = false;
                 preview->close();
                 CameraRecordRequest req{};
                 g_xbus->Call("com.freebsdx.Camera",
@@ -170,15 +181,16 @@ int main() {
                         }
                     });
             } else {
+                preview->close();
                 g_xbus->Call("com.freebsdx.Camera",
                     static_cast<uint32_t>(CameraOpcode::StopRecording),
                     {},
-                    [record_btn_label, record_label, ask_preview](const XBusMessage& resp) {
+                    [record_btn_label, record_label, ask_preview, look_again](const XBusMessage& resp) {
                         g_busy = false;
-                        ask_preview();
                         CameraRecordResult res{};
                         std::memcpy(&res, resp.payload_, sizeof(res));
                         g_recording = false;
+                        if (std::exchange(g_gone, false)) look_again(); else ask_preview();
                         record_btn_label->setText(fbx::xkit::tr("Record"));
                         record_label->setColor(res.success_ ? ThemeRole::Success : ThemeRole::Danger);
                         record_label->setText(
@@ -207,8 +219,9 @@ int main() {
 
     // ── open_device implementation ────────────────────────────────────────────
     *open_device_fn = [device_label, res_label,
-                       devices, device_idx, ask_preview]() {
+                       devices, device_idx, ask_preview, preview]() {
         if (devices->empty() || g_busy || g_recording) return;
+        preview->close();
         int i = *device_idx;
         const auto& dev = (*devices)[static_cast<size_t>(i)];
         std::string path = dev.path_;
