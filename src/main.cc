@@ -30,6 +30,10 @@ using namespace fbx::shared;
 
 static XBusClient* g_xbus = nullptr;
 static bool g_recording = false;
+// The screen stays on, unlocked, and the computer awake while it records.
+static void keepAwake(bool on) {
+    if (g_xbus) g_xbus->Call("com.freebsdx.Idle", static_cast<uint32_t>(on ? IdleOpcode::Hold : IdleOpcode::Release), {}, nullptr);
+}
 static bool g_gone = false;       // its pictures ended while recording: unplugged, say
 static bool g_busy = false;       // the camera service is taking a photo, starting or stopping
 
@@ -172,6 +176,7 @@ int main() {
                         std::memcpy(&st, resp.payload_, sizeof(st));
                         if (st.recording_) {
                             g_recording = true;
+                            keepAwake(true);
                             record_btn_label->setText(fbx::xkit::tr("Stop"));
                             record_label->setText(fbx::xkit::tr("Recording…"));
                             show_pictures(std::move(pictures));
@@ -190,6 +195,7 @@ int main() {
                         CameraRecordResult res{};
                         std::memcpy(&res, resp.payload_, sizeof(res));
                         g_recording = false;
+                        keepAwake(false);
                         if (std::exchange(g_gone, false)) look_again(); else ask_preview();
                         record_btn_label->setText(fbx::xkit::tr("Record"));
                         record_label->setColor(res.success_ ? ThemeRole::Success : ThemeRole::Danger);
